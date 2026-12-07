@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Myself Maze</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            padding: 15px;
+            overflow: hidden;
+        }
+        header {
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+        button#reset-btn {
+            background: #2c2c2c;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        button#reset-btn:active {
+            background: #444;
+        }
+        #game-container {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            max-width: 380px;
+            aspect-ratio: 1 / 1;
+            background: #000;
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        /* Start Screen Overlay */
+        #start-screen {
+            position: absolute;
+            inset: 0;
+            background: #121212;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+        }
+        #start-screen h1 {
+            color: #38bdf8;
+            font-size: 2.5rem;
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+        }
+        #start-screen p {
+            color: #94a3b8;
+            font-size: 1rem;
+            max-width: 280px;
+            line-height: 1.4;
+        }
+        #start-btn {
+            background: #38bdf8;
+            color: #000;
+            border: none;
+            padding: 12px 32px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
+        }
+        #start-btn:active {
+            transform: scale(0.95);
+        }
+        #win-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            text-align: center;
+            z-index: 5;
+        }
+        #win-overlay h2 {
+            color: #4ade80;
+            font-size: 2rem;
+        }
+        #win-overlay button {
+            background: #4ade80;
+            color: #000;
+            border: none;
+            padding: 10px 24px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        /* D-Pad Controls */
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(3, 65px);
+            grid-template-rows: repeat(3, 65px);
+            gap: 8px;
+            margin-bottom: 35px;
+        }
+        .d-btn {
+            background-color: #262626;
+            color: #e5e5e5;
+            border: 2px solid #3f3f46;
+            border-radius: 12px;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .d-btn:active {
+            background-color: #3f3f46;
+            transform: scale(0.95);
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 3; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <span>Level: <span id="level-display">1</span></span>
+        <span>Steps: <span id="steps-display">0</span></span>
+        <button id="reset-btn">New Maze</button>
+    </header>
+
+    <div id="game-container">
+        <!-- Start Menu Overlay -->
+        <div id="start-screen">
+            <h1>Myself Maze</h1>
+            <p>Navigate through the dark labyrinth using only your flashlight. Find the green exit!</p>
+            <button id="start-btn">Start Game</button>
+        </div>
+
+        <canvas id="mazeCanvas" width="420" height="420"></canvas>
+        <div id="win-overlay">
+            <h2>Escaped!</h2>
+            <p id="win-stats"></p>
+            <button id="next-btn">Next Level</button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <button class="d-btn" id="btn-up" aria-label="Up">▲</button>
+        <button class="d-btn" id="btn-left" aria-label="Left">◀</button>
+        <button class="d-btn" id="btn-right" aria-label="Right">▶</button>
+        <button class="d-btn" id="btn-down" aria-label="Down">▼</button>
+    </div>
+
+    <script>
+        (function() {
+            const canvas = document.getElementById('mazeCanvas');
+            const ctx = canvas.getContext('2d');
+            const levelDisplay = document.getElementById('level-display');
+            const stepsDisplay = document.getElementById('steps-display');
+            const winOverlay = document.getElementById('win-overlay');
+            const winStats = document.getElementById('win-stats');
+            const startScreen = document.getElementById('start-screen');
+
+            const COLS = 21;
+            const ROWS = 21;
+            const TILE_SIZE = canvas.width / COLS;
+            const VISION_RADIUS = 3.5;
+
+            let maze = [];
+            let player = { x: 1, y: 1 };
+            let exit = { x: COLS - 2, y: ROWS - 2 };
+            let level = 1;
+            let steps = 0;
+            let gameStarted = false;
+            let gameWon = false;
+
+            function generateMaze() {
+                maze = Array.from({ length: ROWS }, () => Array(COLS).fill(1));
+
+                /**
+                 * @param {number} x
+                 * @param {number} y
+                 */
+                function carve(x, y) {
+                    maze[y][x] = 0;
+                    const dirs = [
+                        [0, -2], [2, 0], [0, 2], [-2, 0]
+                    ].sort(() => Math.random() - 0.5);
+
+                    for (let i = 0; i < dirs.length; i++) {
+                        const dx = dirs[i][0];
+                        const dy = dirs[i][1];
+                        const nx = x + dx;
+                        const ny = y + dy;
+
+                        if (nx > 0 && nx < COLS - 1 && ny > 0 && ny < ROWS - 1 && maze[ny][nx] === 1) {
+                            maze[y + dy / 2][x + dx / 2] = 0;
+                            carve(nx, ny);
+                        }
+                    }
+                }
+
+                carve(1, 1);
+                maze[exit.y][exit.x] = 0;
+            }
+
+            function draw() {
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const px = (player.x + 0.5) * TILE_SIZE;
+                const py = (player.y + 0.5) * TILE_SIZE;
+                const pixelRadius = VISION_RADIUS * TILE_SIZE;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(px, py, pixelRadius, 0, Math.PI * 2);
+                ctx.clip();
+
+                const minCol = Math.max(0, Math.floor(player.x - VISION_RADIUS - 1));
+                const maxCol = Math.min(COLS - 1, Math.ceil(player.x + VISION_RADIUS + 1));
+                const minRow = Math.max(0, Math.floor(player.y - VISION_RADIUS - 1));
+                const maxRow = Math.min(ROWS - 1, Math.ceil(player.y + VISION_RADIUS + 1));
+
+                for (let r = minRow; r <= maxRow; r++) {
+                    for (let c = minCol; c <= maxCol; c++) {
+                        if (maze[r][c] === 1) {
+                            ctx.fillStyle = '#64748b';
+                        } else {
+                            ctx.fillStyle = '#1e293b';
+                        }
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+                    }
+                }
+
+                // Draw Exit Door
+                ctx.fillStyle = '#22c55e';
+                ctx.fillRect(
+                    exit.x * TILE_SIZE + 3,
+                    exit.y * TILE_SIZE + 3,
+                    TILE_SIZE - 6,
+                    TILE_SIZE - 6
+                );
+
+                // Draw Player
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(px, py, TILE_SIZE * 0.38, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Vignette gradient
+                const gradient = ctx.createRadialGradient(px, py, pixelRadius * 0.5, px, py, pixelRadius);
+                gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0.9)');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.restore();
+            }
+
+            /**
+             * @param {number} dx
+             * @param {number} dy
+             */
+            function movePlayer(dx, dy) {
+                if (!gameStarted || gameWon) return;
+
+                const nextX = player.x + dx;
+                const nextY = player.y + dy;
+
+                if (nextX >= 0 && nextX < COLS && nextY >= 0 && nextY < ROWS && maze[nextY][nextX] === 0) {
+                    player.x = nextX;
+                    player.y = nextY;
+                    steps++;
+                    stepsDisplay.textContent = steps;
+                    draw();
+                    checkWin();
+                }
+            }
+
+            function checkWin() {
+                if (player.x === exit.x && player.y === exit.y) {
+                    gameWon = true;
+                    winStats.textContent = `Completed in ${steps} steps!`;
+                    winOverlay.style.display = 'flex';
+                }
+            }
+
+            function startGame() {
+                gameStarted = true;
+                startScreen.style.display = 'none';
+                initGame();
+            }
+
+            function initGame() {
+                player = { x: 1, y: 1 };
+                steps = 0;
+                gameWon = false;
+                stepsDisplay.textContent = steps;
+                winOverlay.style.display = 'none';
+                generateMaze();
+                draw();
+            }
+
+            function nextLevel() {
+                level++;
+                levelDisplay.textContent = level;
+                initGame();
+            }
+
+            // Event Listeners
+            document.getElementById('start-btn').addEventListener('click', startGame);
+            document.getElementById('btn-up').addEventListener('click', () => movePlayer(0, -1));
+            document.getElementById('btn-down').addEventListener('click', () => movePlayer(0, 1));
+            document.getElementById('btn-left').addEventListener('click', () => movePlayer(-1, 0));
+            document.getElementById('btn-right').addEventListener('click', () => movePlayer(1, 0));
+            document.getElementById('reset-btn').addEventListener('click', initGame);
+            document.getElementById('next-btn').addEventListener('click', nextLevel);
+
+            window.addEventListener('keydown', (e) => {
+                if (['ArrowUp', 'w', 'W'].includes(e.key)) movePlayer(0, -1);
+                if (['ArrowDown', 's', 'S'].includes(e.key)) movePlayer(0, 1);
+                if (['ArrowLeft', 'a', 'A'].includes(e.key)) movePlayer(-1, 0);
+                if (['ArrowRight', 'd', 'D'].includes(e.key)) movePlayer(1, 0);
+            });
+        })();
+    </script>
+</body>
+</html>
